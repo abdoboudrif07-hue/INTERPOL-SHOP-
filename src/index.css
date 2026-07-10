@@ -1,0 +1,66 @@
+@import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Tajawal", "Inter", system-ui, -apple-system, sans-serif;
+  
+  /* Custom Luxury Gold Colors */
+  --color-gold-50: #fefdf0;
+  --color-gold-100: #fdfbc2;
+  --color-gold-200: #f9f285;
+  --color-gold-300: #f3e24b;
+  --color-gold-400: #e9cb21;
+  --color-gold-500: #d4af37; /* Primary Luxury Gold */
+  --color-gold-600: #b38d26;
+  --color-gold-700: #8a681d;
+  --color-gold-800: #614818;
+  --color-gold-900: #423114;
+  --color-gold-950: #1a1306;
+
+  /* Custom Rich Black/Gold Gradients */
+  --background-image-gold-gradient: linear-gradient(135deg, #d4af37 0%, #b38d26 50%, #f9f285 100%);
+  --background-image-dark-gold-gradient: linear-gradient(135deg, #111111 0%, #1a1a1a 40%, #2a220c 100%);
+}
+
+/* Custom Base Styles for premium luxury look */
+body {
+  background-color: #050505;
+  color: #f3f4f6;
+  font-family: var(--font-sans);
+  direction: rtl; /* Set default Arabic RTL layout */
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0d0d0d;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #d4af37;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #b38d26;
+}
+
+/* Luxury animations */
+@keyframes goldPulse {
+  0%, 100% {
+    text-shadow: 0 0 4px rgba(212, 175, 55, 0.4);
+    box-shadow: 0 0 10px rgba(212, 175, 55, 0.1);
+  }
+  50% {
+    text-shadow: 0 0 12px rgba(212, 175, 55, 0.8), 0 0 20px rgba(212, 175, 55, 0.4);
+    box-shadow: 0 0 20px rgba(212, 175, 55, 0.3);
+  }
+}
+
+.glow-gold {
+  animation: goldPulse 3s infinite;
+}
