@@ -1,0 +1,15 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Allow anyone to read and write for simplicity and accessibility in this applet
+    match /members/{memberId} {
+      allow read, write: if true;
+    }
+    match /rewards/{rewardId} {
+      allow read, write: if true;
+    }
+    match /requests/{requestId} {
+      allow read, write: if true;
+    }
+  }
+}

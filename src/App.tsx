@@ -6,9 +6,11 @@ import Login from './components/Login';
 import Home from './components/Home';
 import AdminPanel from './components/AdminPanel';
 import InterpolLogo from './components/InterpolLogo';
+import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { db } from './lib/firebase';
 
 export default function App() {
-  // Database States loaded from localStorage or seeded
+  // Database States loaded from Firestore
   const [members, setMembers] = useState<Member[]>([]);
   const [rewards, setRewards] = useState<Reward[]>([]);
   const [requests, setRequests] = useState<RedemptionRequest[]>([]);
@@ -20,47 +22,49 @@ export default function App() {
   // Animated Toast Notifications State
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
 
-  // 1. Initial Loading and Seeding Database
+  // 1. Initial Loading and Seeding Database from Firestore in real-time
   useEffect(() => {
-    // Check for old seeded data to automatically wipe it once and show a clean empty store
-    const storedMembers = localStorage.getItem('interpol_members');
-    let loadedMembers = storedMembers ? JSON.parse(storedMembers) : null;
-    
-    const hasOldSeed = loadedMembers && loadedMembers.some((m: any) => m.uid === '1001');
-    
-    if (hasOldSeed || !storedMembers) {
-      setMembers([]);
-      setRewards([]);
-      setRequests([]);
-      localStorage.setItem('interpol_members', JSON.stringify([]));
-      localStorage.setItem('interpol_rewards', JSON.stringify([]));
-      localStorage.setItem('interpol_requests', JSON.stringify([]));
-    } else {
-      setMembers(loadedMembers || []);
-      
-      const storedRewards = localStorage.getItem('interpol_rewards');
-      setRewards(storedRewards ? JSON.parse(storedRewards) : []);
-      
-      const storedRequests = localStorage.getItem('interpol_requests');
-      setRequests(storedRequests ? JSON.parse(storedRequests) : []);
-    }
+    // Sync Members
+    const unsubscribeMembers = onSnapshot(collection(db, 'members'), (snapshot) => {
+      const loadedMembers: Member[] = [];
+      snapshot.forEach((doc) => {
+        loadedMembers.push(doc.data() as Member);
+      });
+      setMembers(loadedMembers);
+    }, (error) => {
+      console.error("Error syncing members:", error);
+    });
+
+    // Sync Rewards
+    const unsubscribeRewards = onSnapshot(collection(db, 'rewards'), (snapshot) => {
+      const loadedRewards: Reward[] = [];
+      snapshot.forEach((doc) => {
+        loadedRewards.push(doc.data() as Reward);
+      });
+      setRewards(loadedRewards);
+    }, (error) => {
+      console.error("Error syncing rewards:", error);
+    });
+
+    // Sync Requests
+    const unsubscribeRequests = onSnapshot(collection(db, 'requests'), (snapshot) => {
+      const loadedRequests: RedemptionRequest[] = [];
+      snapshot.forEach((doc) => {
+        loadedRequests.push(doc.data() as RedemptionRequest);
+      });
+      // Sort by createdAt descending
+      loadedRequests.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      setRequests(loadedRequests);
+    }, (error) => {
+      console.error("Error syncing requests:", error);
+    });
+
+    return () => {
+      unsubscribeMembers();
+      unsubscribeRewards();
+      unsubscribeRequests();
+    };
   }, []);
-
-  // Sync state helpers to update localStorage
-  const saveMembers = (updatedMembers: Member[]) => {
-    setMembers(updatedMembers);
-    localStorage.setItem('interpol_members', JSON.stringify(updatedMembers));
-  };
-
-  const saveRewards = (updatedRewards: Reward[]) => {
-    setRewards(updatedRewards);
-    localStorage.setItem('interpol_rewards', JSON.stringify(updatedRewards));
-  };
-
-  const saveRequests = (updatedRequests: RedemptionRequest[]) => {
-    setRequests(updatedRequests);
-    localStorage.setItem('interpol_requests', JSON.stringify(updatedRequests));
-  };
 
   // 2. Toast notification triggers
   const showToast = (message: string, type: 'success' | 'error' | 'info' | 'reward') => {
@@ -92,7 +96,7 @@ export default function App() {
   };
 
   // 4. Shop Redemption Flow (Member-side)
-  const handleRedeemReward = (rewardId: string) => {
+  const handleRedeemReward = async (rewardId: string) => {
     if (!currentMemberUid) return;
 
     const memberIndex = members.findIndex(m => m.uid === currentMemberUid);
@@ -113,120 +117,136 @@ export default function App() {
       return;
     }
 
-    // Deduct points from member
-    const updatedMembers = [...members];
-    updatedMembers[memberIndex] = {
-      ...member,
-      points: member.points - reward.pointsRequired
-    };
+    try {
+      // 1. Deduct points from member
+      await updateDoc(doc(db, 'members', member.uid), {
+        points: member.points - reward.pointsRequired
+      });
 
-    // Decrease reward stock by 1
-    const updatedRewards = [...rewards];
-    updatedRewards[rewardIndex] = {
-      ...reward,
-      stock: reward.stock - 1
-    };
+      // 2. Decrease reward stock by 1
+      await updateDoc(doc(db, 'rewards', reward.id), {
+        stock: reward.stock - 1
+      });
 
-    // Create redemption request
-    const newRequest: RedemptionRequest = {
-      id: `req-${Math.floor(100 + Math.random() * 900)}`,
-      memberUid: member.uid,
-      memberName: member.name,
-      rewardId: reward.id,
-      rewardName: reward.name,
-      rewardImage: reward.image,
-      pointsSpent: reward.pointsRequired,
-      status: 'pending',
-      createdAt: new Date().toISOString()
-    };
+      // 3. Create redemption request
+      const newRequest: RedemptionRequest = {
+        id: `req-${Math.floor(100 + Math.random() * 900)}`,
+        memberUid: member.uid,
+        memberName: member.name,
+        rewardId: reward.id,
+        rewardName: reward.name,
+        rewardImage: reward.image,
+        pointsSpent: reward.pointsRequired,
+        status: 'pending',
+        createdAt: new Date().toISOString()
+      };
 
-    const updatedRequests = [newRequest, ...requests];
-
-    // Save databases
-    saveMembers(updatedMembers);
-    saveRewards(updatedRewards);
-    saveRequests(updatedRequests);
-
-    showToast(`تم إرسال طلب استبدال ${reward.name} بنجاح! سيتم مراجعته فوراً.`, 'reward');
+      await setDoc(doc(db, 'requests', newRequest.id), newRequest);
+      showToast(`تم إرسال طلب استبدال ${reward.name} بنجاح! سيتم مراجعته فوراً.`, 'reward');
+    } catch (error) {
+      console.error("Error redeeming reward: ", error);
+      showToast("حدث خطأ أثناء معالجة طلب الاستبدال في قاعدة البيانات", "error");
+    }
   };
 
-  const handleDeleteRequest = (requestId: string) => {
-    const updated = requests.filter(r => r.id !== requestId);
-    saveRequests(updated);
+  const handleDeleteRequest = async (requestId: string) => {
+    try {
+      await deleteDoc(doc(db, 'requests', requestId));
+    } catch (error) {
+      console.error("Error deleting request: ", error);
+      showToast("حدث خطأ أثناء حذف الطلب", "error");
+    }
   };
 
   // 5. Administration Handlers
-  const handleAddMember = (newMember: Member) => {
-    const updated = [...members, newMember];
-    saveMembers(updated);
+  const handleAddMember = async (newMember: Member) => {
+    try {
+      await setDoc(doc(db, 'members', newMember.uid), newMember);
+    } catch (error) {
+      console.error("Error adding member: ", error);
+      showToast("حدث خطأ أثناء إضافة العضو في قاعدة البيانات", "error");
+    }
   };
 
-  const handleUpdateMember = (uid: string, updatedFields: Partial<Member>) => {
-    const updated = members.map(m => m.uid === uid ? { ...m, ...updatedFields } : m);
-    saveMembers(updated);
+  const handleUpdateMember = async (uid: string, updatedFields: Partial<Member>) => {
+    try {
+      await updateDoc(doc(db, 'members', uid), updatedFields);
+    } catch (error) {
+      console.error("Error updating member: ", error);
+      showToast("حدث خطأ أثناء تحديث العضو", "error");
+    }
   };
 
-  const handleDeleteMember = (uid: string) => {
-    const updated = members.filter(m => m.uid !== uid);
-    saveMembers(updated);
+  const handleDeleteMember = async (uid: string) => {
+    try {
+      await deleteDoc(doc(db, 'members', uid));
+    } catch (error) {
+      console.error("Error deleting member: ", error);
+      showToast("حدث خطأ أثناء حذف العضو", "error");
+    }
   };
 
-  const handleAddReward = (newReward: Reward) => {
-    const updated = [...rewards, newReward];
-    saveRewards(updated);
+  const handleAddReward = async (newReward: Reward) => {
+    try {
+      await setDoc(doc(db, 'rewards', newReward.id), newReward);
+    } catch (error) {
+      console.error("Error adding reward: ", error);
+      showToast("حدث خطأ أثناء إضافة المكافأة", "error");
+    }
   };
 
-  const handleUpdateReward = (id: string, updatedFields: Partial<Reward>) => {
-    const updated = rewards.map(r => r.id === id ? { ...r, ...updatedFields } : r);
-    saveRewards(updated);
+  const handleUpdateReward = async (id: string, updatedFields: Partial<Reward>) => {
+    try {
+      await updateDoc(doc(db, 'rewards', id), updatedFields);
+    } catch (error) {
+      console.error("Error updating reward: ", error);
+      showToast("حدث خطأ أثناء تحديث المكافأة", "error");
+    }
   };
 
-  const handleDeleteReward = (id: string) => {
-    const updated = rewards.filter(r => r.id !== id);
-    saveRewards(updated);
+  const handleDeleteReward = async (id: string) => {
+    try {
+      await deleteDoc(doc(db, 'rewards', id));
+    } catch (error) {
+      console.error("Error deleting reward: ", error);
+      showToast("حدث خطأ أثناء حذف المكافأة", "error");
+    }
   };
 
   // Process Requests (Approve / Reject)
-  const handleProcessRequest = (requestId: string, status: 'approved' | 'rejected', notes?: string) => {
-    const reqIndex = requests.findIndex(r => r.id === requestId);
-    if (reqIndex === -1) return;
+  const handleProcessRequest = async (requestId: string, status: 'approved' | 'rejected', notes?: string) => {
+    const request = requests.find(r => r.id === requestId);
+    if (!request) return;
 
-    const request = requests[reqIndex];
-    const updatedRequests = [...requests];
+    try {
+      const adminNotes = notes || (status === 'approved' ? 'تم الشحن والتسليم بنجاح' : 'تم الرفض لعدم مطابقة الشروط');
+      
+      // Update the request in Firestore
+      await updateDoc(doc(db, 'requests', requestId), {
+        status,
+        statusUpdatedAt: new Date().toISOString(),
+        adminNotes
+      });
 
-    updatedRequests[reqIndex] = {
-      ...request,
-      status,
-      statusUpdatedAt: new Date().toISOString(),
-      adminNotes: notes || (status === 'approved' ? 'تم الشحن والتسليم بنجاح' : 'تم الرفض لعدم مطابقة الشروط')
-    };
+      // If request is REJECTED, automatically refund points to the member & put reward back in stock!
+      if (status === 'rejected') {
+        const member = members.find(m => m.uid === request.memberUid);
+        if (member) {
+          await updateDoc(doc(db, 'members', member.uid), {
+            points: member.points + request.pointsSpent
+          });
+        }
 
-    saveRequests(updatedRequests);
-
-    // If request is REJECTED, automatically refund points to the member & put reward back in stock!
-    if (status === 'rejected') {
-      const memberIndex = members.findIndex(m => m.uid === request.memberUid);
-      if (memberIndex !== -1) {
-        const member = members[memberIndex];
-        const updatedMembers = [...members];
-        updatedMembers[memberIndex] = {
-          ...member,
-          points: member.points + request.pointsSpent
-        };
-        saveMembers(updatedMembers);
+        const reward = rewards.find(r => r.id === request.rewardId);
+        if (reward) {
+          await updateDoc(doc(db, 'rewards', reward.id), {
+            stock: reward.stock + 1
+          });
+        }
       }
-
-      // Restore stock
-      const rewardIndex = rewards.findIndex(r => r.id === request.rewardId);
-      if (rewardIndex !== -1) {
-        const reward = rewards[rewardIndex];
-        const updatedRewards = [...rewards];
-        updatedRewards[rewardIndex] = {
-          ...reward,
-          stock: reward.stock + 1
-        };
-        saveRewards(updatedRewards);
-      }
+    } catch (error) {
+      console.error("Error processing request: ", error);
+      showToast("حدث خطأ أثناء معالجة الطلب", "error");
     }
   };
 

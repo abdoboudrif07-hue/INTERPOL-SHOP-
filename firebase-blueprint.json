@@ -1,0 +1,62 @@
+{
+  "entities": {
+    "Member": {
+      "title": "Member",
+      "description": "Store member information and point balances",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "code": { "type": "string" },
+        "points": { "type": "number" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["uid", "name", "code", "points", "createdAt"]
+    },
+    "Reward": {
+      "title": "Reward",
+      "description": "Store available rewards/items for redemption",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "pointsRequired": { "type": "number" },
+        "stock": { "type": "number" },
+        "image": { "type": "string" },
+        "description": { "type": "string" }
+      },
+      "required": ["id", "name", "pointsRequired", "stock", "image", "description"]
+    },
+    "RedemptionRequest": {
+      "title": "RedemptionRequest",
+      "description": "Store requests by members to redeem rewards",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "memberUid": { "type": "string" },
+        "memberName": { "type": "string" },
+        "rewardId": { "type": "string" },
+        "rewardName": { "type": "string" },
+        "rewardImage": { "type": "string" },
+        "pointsSpent": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "memberUid", "memberName", "rewardId", "rewardName", "rewardImage", "pointsSpent", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "members/{memberId}": {
+      "schema": "Member",
+      "description": "Access to member documents"
+    },
+    "rewards/{rewardId}": {
+      "schema": "Reward",
+      "description": "Access to rewards"
+    },
+    "requests/{requestId}": {
+      "schema": "RedemptionRequest",
+      "description": "Access to requests"
+    }
+  }
+}

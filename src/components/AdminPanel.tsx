@@ -87,24 +87,48 @@ export default function AdminPanel({
     m.name.toLowerCase().includes(memberSearch.toLowerCase())
   );
 
+  // Helper to normalize Arabic/Persian numerals and remove zero-width or special spacing characters
+  const normalizeInput = (str: string): string => {
+    if (!str) return '';
+    let result = str.trim();
+    
+    const arabicNumerals = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+    const persianNumerals = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+    
+    for (let i = 0; i < 10; i++) {
+      result = result.replace(new RegExp(arabicNumerals[i], 'g'), String(i));
+      result = result.replace(new RegExp(persianNumerals[i], 'g'), String(i));
+    }
+    
+    // Clean any zero-width spaces or special non-breaking spaces
+    result = result.replace(/[\u200B-\u200D\uFEFF]/g, '');
+    result = result.replace(/\u00A0/g, ' ');
+    
+    return result.trim();
+  };
+
   // --- Handlers for Member Management ---
   const handleCreateMember = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newMemberUid.trim() || !newMemberName.trim() || !newMemberCode.trim()) {
+    const cleanUid = normalizeInput(newMemberUid);
+    const cleanName = newMemberName.trim();
+    const cleanCode = normalizeInput(newMemberCode);
+
+    if (!cleanUid || !cleanName || !cleanCode) {
       showToast('الرجاء تعبئة جميع الحقول المطلوبة للعضو الجديد', 'error');
       return;
     }
 
     // Check duplicate UID
-    if (members.some(m => m.uid === newMemberUid.trim())) {
+    if (members.some(m => normalizeInput(m.uid).toLowerCase() === cleanUid.toLowerCase())) {
       showToast('معرف العضو هذا (UID) مستخدم بالفعل لنظام آخر', 'error');
       return;
     }
 
     const member: Member = {
-      uid: newMemberUid.trim(),
-      name: newMemberName.trim(),
-      code: newMemberCode.trim(),
+      uid: cleanUid,
+      name: cleanName,
+      code: cleanCode,
       points: Number(newMemberPoints) || 0,
       createdAt: new Date().toISOString()
     };
@@ -129,13 +153,16 @@ export default function AdminPanel({
 
   const handleSaveMember = () => {
     if (editingMemberUid) {
-      if (!editMemberName.trim() || !editMemberCode.trim()) {
+      const cleanName = editMemberName.trim();
+      const cleanCode = normalizeInput(editMemberCode);
+
+      if (!cleanName || !cleanCode) {
         showToast('الرجاء إدخال اسم العضو والرمز السري الخاص به', 'error');
         return;
       }
       onUpdateMember(editingMemberUid, {
-        name: editMemberName.trim(),
-        code: editMemberCode.trim(),
+        name: cleanName,
+        code: cleanCode,
         points: Number(editMemberPoints) || 0
       });
       setEditingMemberUid(null);

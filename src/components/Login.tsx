@@ -14,9 +14,32 @@ export default function Login({ members, onLogin, showToast }: LoginProps) {
   const [code, setCode] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
+  // Helper to normalize Arabic/Persian numerals and remove zero-width or special spacing characters
+  const normalizeInput = (str: string): string => {
+    if (!str) return '';
+    let result = str.trim();
+    
+    const arabicNumerals = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+    const persianNumerals = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+    
+    for (let i = 0; i < 10; i++) {
+      result = result.replace(new RegExp(arabicNumerals[i], 'g'), String(i));
+      result = result.replace(new RegExp(persianNumerals[i], 'g'), String(i));
+    }
+    
+    // Clean any zero-width spaces or special non-breaking spaces
+    result = result.replace(/[\u200B-\u200D\uFEFF]/g, '');
+    result = result.replace(/\u00A0/g, ' ');
+    
+    return result.trim();
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!uid.trim() || !code.trim()) {
+    const cleanUid = normalizeInput(uid);
+    const cleanCode = normalizeInput(code);
+
+    if (!cleanUid || !cleanCode) {
       showToast('الرجاء إدخال معرف العضو والكود الخاص بك', 'error');
       return;
     }
@@ -25,7 +48,7 @@ export default function Login({ members, onLogin, showToast }: LoginProps) {
 
     setTimeout(() => {
       // Check for Admin credentials
-      if (uid.toLowerCase() === 'admin' && code === 'admin') {
+      if (cleanUid.toLowerCase() === 'admin' && cleanCode === 'top1') {
         setIsLoading(false);
         onLogin('admin');
         showToast('مرحباً بك في لوحة الإدارة العامة لإنتربول شوب', 'success');
@@ -33,9 +56,9 @@ export default function Login({ members, onLogin, showToast }: LoginProps) {
       }
 
       // Check for normal member
-      const member = members.find(m => m.uid === uid.trim());
+      const member = members.find(m => normalizeInput(m.uid).toLowerCase() === cleanUid.toLowerCase());
       if (member) {
-        if (member.code === code.trim()) {
+        if (normalizeInput(member.code) === cleanCode) {
           setIsLoading(false);
           onLogin('member', member.uid);
           showToast(`مرحباً بك مجدداً، ${member.name}`, 'success');
